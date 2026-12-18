@@ -1,0 +1,46 @@
+# Every hook runs the locked tools through uv, so local results match CI.
+# Hooks only check files and never rewrite them: benchmark evidence must stay
+# exactly as it was produced.
+default_install_hook_types: [pre-commit, commit-msg, pre-push]
+default_stages: [pre-commit]
+
+repos:
+  - repo: local
+    hooks:
+      - id: quality
+        name: confidentiality, lint, format and types
+        entry: scripts/check.sh confidentiality lint format types
+        language: system
+        always_run: true
+        pass_filenames: false
+
+      - id: commit-message
+        name: branch name and commit message
+        # The range makes the new commit name the same issue as earlier ones.
+        entry: >-
+          uv run --locked python scripts/check_naming.py
+          --current-branch --range origin/main..HEAD --message-file
+        language: system
+        stages: [commit-msg]
+
+      - id: commit-message-confidentiality
+        name: confidentiality of the commit message
+        entry: uv run --locked python scripts/check_confidentiality.py --text
+        language: system
+        stages: [commit-msg]
+
+      - id: pushed-commits
+        name: branch name and pushed commits
+        entry: scripts/check_push.sh
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
+
+      - id: tests
+        name: tests
+        entry: scripts/check.sh tests
+        language: system
+        stages: [pre-push]
+        always_run: true
+        pass_filenames: false
