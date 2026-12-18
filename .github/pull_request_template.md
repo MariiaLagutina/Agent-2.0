@@ -70,8 +70,7 @@ How the reviewer can verify this independently:
 - [ ] One logical task, linked to one Jira issue
 - [ ] No subject text, grader content, credentials or personal AI configuration
 - [ ] The author reviewed the full diff and can explain every change
-- [ ] Collaborative Development: the other developer approved the latest commit
-- [ ] Migration Bootstrap only: this PR is within the migration scope in CONTRIBUTING.md, so peer approval is not required
+- [ ] The other developer approved the latest commit
 - [ ] All CI checks pass on the latest commit, including the planned squash commit message
 - [ ] Every acceptance criterion that can be verified before the merge is met
 
