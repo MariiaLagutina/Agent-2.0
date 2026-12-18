@@ -57,6 +57,18 @@ How the reviewer can verify this independently:
 
 -
 
+## Handoff
+
+<!--
+Where the next session, of any developer or tool, picks up. Update it when the state
+changes. No conversation logs. See docs/project-management/README.md.
+-->
+
+- State: <!-- Done, in progress or blocked; what remains -->
+- Next step: <!-- The first concrete action -->
+- Depends on: <!-- Unmerged prerequisite issues, or "None" -->
+- Open decisions: <!-- Questions waiting for a developer, or "None" -->
+
 ## AI usage
 
 <!-- Tools used, for which parts, and how you checked the output. Write "None" if not applicable. -->
