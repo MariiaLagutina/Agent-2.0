@@ -1,0 +1,104 @@
+# Confidential: original subject (any local format) and supplied grader
+/[Ss]ubject
+[Ss]ubject/
+*[Ss]ubject*.md
+*[Ss]ubject*.txt
+*[Ss]ubject*.html
+*[Ss]ubject*.tex
+*[Ss]ubject*.png
+*[Ss]ubject*.jpg
+*SUBJECT*.md
+*SUBJECT*.txt
+*SUBJECT*.html
+*SUBJECT*.tex
+*SUBJECT*.png
+*SUBJECT*.jpg
+*[Aa]gent[Ss]mith*.md
+*[Aa]gent[Ss]mith*.txt
+*[Aa]gent[Ss]mith*.html
+*[Aa]gent[Ss]mith*.tex
+*[Aa]gent[Ss]mith*.png
+*[Aa]gent[Ss]mith*.jpg
+*[Aa]gent[-_ ][Ss]mith*.md
+*[Aa]gent[-_ ][Ss]mith*.txt
+*[Aa]gent[-_ ][Ss]mith*.html
+*[Aa]gent[-_ ][Ss]mith*.tex
+*[Aa]gent[-_ ][Ss]mith*.png
+*[Aa]gent[-_ ][Ss]mith*.jpg
+*.pdf
+*.doc
+*.docx
+*.odt
+*.rtf
+*.epub
+[Mm]oulinette/
+[Mm]oulinette*.zip
+[Mm]oulinette*.tar.gz
+exam_*.sh
+
+# Personal AI configuration (AGENTS.md is shared and tracked)
+CLAUDE.md
+CLAUDE.local.md
+GEMINI.md
+AGENTS.override.md
+.claude/
+.gemini/
+.antigravity/
+.agent/
+.agents/
+.codex/
+.cursor/
+.cursorrules
+.windsurf/
+.windsurfrules
+.aider*
+.mcp.json
+
+# Credentials
+*.env
+.env.*
+!.env.example
+.envrc
+*.pem
+*.key
+credentials*.json
+secrets*.json
+.netrc
+.pypirc
+id_rsa*
+id_ed25519*
+
+# Virtual environments
+.venv/
+venv/
+
+# Python caches, builds and test reports
+__pycache__/
+*.py[cod]
+*.egg-info/
+/build/
+/dist/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+
+# Temporary evaluation output. Patterns are limited to the repository root so
+# that required benchmark evidence stored elsewhere stays trackable.
+/cache/
+/evaluations/
+/tmp/
+/task.json
+/solution.json
+/*_task.json
+/*_solution.json
+*.log
+
+# Editors and operating systems
+.idea/
+.vscode/
+*.swp
+.DS_Store
