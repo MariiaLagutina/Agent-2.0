@@ -4,10 +4,8 @@ These rules apply to every AI tool used in this repository.
 [CONTRIBUTING.md](CONTRIBUTING.md) defines the full workflow and is mandatory:
 read it before any Git, Pull Request or review action.
 
-**Current stage: Migration Bootstrap.** Under a temporary exception, limited to the
-migration scope in CONTRIBUTING.md, the repository owner may merge migration Pull
-Requests without peer approval. All other rules apply. Do not implement application
-code until CONTRIBUTING.md declares Collaborative Development.
+**Current stage: Collaborative Development.** Every Pull Request needs the other
+developer's approval before it is merged, including the repository owner's.
 
 ## Source of Truth
 - Follow the Agent Smith v1.1 subject.
@@ -43,12 +41,12 @@ code until CONTRIBUTING.md declares Collaborative Development.
 - After a squash merge, complete the checks in CONTRIBUTING.md section 7 before deleting the local branch.
 
 ## Peer Review
-- Every Pull Request needs the other human developer's explicit approval, except migration Pull Requests under the exception in CONTRIBUTING.md. AI review is never approval.
+- Every Pull Request needs the other human developer's explicit approval. AI review is never approval.
 - New commits require renewed approval.
 - State whether you are in implementation mode or review mode. Follow CONTRIBUTING.md section 6 when reviewing.
 - In review mode, report the exact revision reviewed, preserve the reviewer's working tree, and classify findings as Blocking, Suggestion, or Question.
 - Never modify reviewed code without approval and coordination with the author.
-- Never submit a Pull Request approval for a human. Never merge in review mode; otherwise merge only after the approval required for the current stage and a Merge and cleanup approval.
+- Never submit a Pull Request approval for a human. Never merge in review mode; otherwise merge only after the other developer's approval and a Merge and cleanup approval.
 
 ## Verification
 - Run `scripts/check.sh` after implementation (CONTRIBUTING.md section 8).

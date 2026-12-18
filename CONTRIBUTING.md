@@ -6,26 +6,11 @@ enforces them. The Jira project key is `AGENT`.
 
 ## Project stage
 
-**Current stage: Migration Bootstrap.** The project is moving from its original
-repository, `MariiaLagutina/Agent`, to this one. A temporary exception to peer
-approval applies to migration Pull Requests only.
+**Current stage: Collaborative Development.** Every Pull Request needs the other
+developer's approval before it is merged, whoever wrote it (section 6). Protection of
+`main` enforces this, including for the repository owner.
 
-Migration scope: Pull Requests for the migration tasks AGENT-2 to AGENT-14 that
-transfer existing, already verified work from the original repository. They adapt
-only repository URLs, Jira keys, migration state and naming checks. Application code
-is out of scope.
-
-Within that scope, the repository owner may merge without peer approval. Every other
-rule in this document still applies, including passing checks and a squash merge
-with the planned message. The exception never allows:
-
-- claiming an approval or a human review that did not happen
-- rewriting history or bypassing confidentiality checks
-- changing the original repository, its history or its protection
-
-The Pull Request that ends the migration needs the other developer's approval. From
-then on, every Pull Request needs it, whoever wrote it (section 6), and protection
-of `main` enforces this, including for the repository owner.
+Migration Bootstrap has ended, and its exception to peer approval ended with it.
 
 ## 1. Principles
 

@@ -14,7 +14,7 @@ an agent framework.
 
 ## Project status
 
-**Stage: Migration Bootstrap.** The agent is not implemented yet, so there is nothing to
+**Stage: Collaborative Development.** The agent is not implemented yet, so there is nothing to
 run except the development checks.
 
 | Part | Status |
