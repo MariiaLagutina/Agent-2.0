@@ -111,6 +111,10 @@ of the developer who owns them.
 
 ## 5. Task workflow
 
+Task numbering, dependencies, change requests, bugs and session handoffs are covered
+in the [engineering workflow](docs/project-management/README.md). The Git steps below
+take precedence.
+
 Show the current branch and working tree status when starting a task, after
 switching branches, and after returning to `main` when a task is complete:
 

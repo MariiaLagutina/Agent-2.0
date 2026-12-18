@@ -48,6 +48,11 @@ developer's approval before it is merged, including the repository owner's.
 - Never modify reviewed code without approval and coordination with the author.
 - Never submit a Pull Request approval for a human. Never merge in review mode; otherwise merge only after the other developer's approval and a Merge and cleanup approval.
 
+## Planning and Handoffs
+- Follow [docs/project-management/README.md](docs/project-management/README.md) for task numbering, dependencies, change requests, bugs and decision records.
+- At session start, read the Jira issue and its latest handoff, and check that prerequisite tasks are merged into `main`. Stop work that depends on an unmerged task; never anticipate its interface.
+- At session end, update the handoff in the Pull Request's Handoff section, or in a Jira comment when there is no Pull Request. Never include raw conversation logs, personal configuration or confidential content.
+
 ## Verification
 - Run `scripts/check.sh` after implementation (CONTRIBUTING.md section 8).
 - Never claim success without verification.
