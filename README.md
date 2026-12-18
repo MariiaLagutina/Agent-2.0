@@ -1,0 +1,77 @@
+*This project has been created as part of the 42 curriculum by mlagutin, spostica.*
+
+# Agent Smith
+
+## Description
+
+Agent Smith will be an autonomous agent that solves programming tasks. A language model
+writes Python code, the code runs in an isolated sandbox, and the agent uses the result
+to decide what to do next until the task is solved.
+
+It targets two benchmarks: MBPP, with short Python problems, and SWE-bench, with real
+bugs in open-source projects. The agent loop and the sandbox are our own code, without
+an agent framework.
+
+## Project status
+
+**Stage: Migration Bootstrap.** The agent is not implemented yet, so there is nothing to
+run except the development checks.
+
+| Part | Status |
+|---|---|
+| Development environment, Git hooks and CI | Available |
+| Architecture and shared interfaces | Documented, not implemented |
+| Sandbox, MCP servers and agent loop | Planned |
+| MBPP and SWE-bench agents | Planned |
+| Model benchmark report | Planned |
+
+## Instructions
+
+Requirements: Bash, Git and [uv](https://docs.astral.sh/uv/), which also
+installs Python 3.10 if it is missing.
+
+```bash
+git clone https://github.com/MariiaLagutina/Agent-2.0.git
+cd Agent-2.0
+scripts/setup.sh
+```
+
+The setup script installs the locked development tools and the Git hooks.
+
+### Development commands
+
+| Command | Purpose |
+|---|---|
+| `scripts/setup.sh` | Prepare the environment; safe to run again |
+| `scripts/check.sh` | Run every check |
+| `scripts/check.sh lint format` | Run only the named checks: `confidentiality`, `lint`, `format`, `types`, `tests` |
+| `uv run --locked ruff check --fix .` | Fix lint findings |
+| `uv run --locked ruff format .` | Format the code |
+
+## Documentation
+
+- [Architecture](docs/architecture/README.md): components, repository structure and
+  implementation order
+- [Architecture decisions](docs/architecture/adr/decisions.md): what we decided and why,
+  and the open points
+- [Shared interfaces](docs/architecture/interfaces.md): contracts between the components
+- [Contributing](CONTRIBUTING.md): the workflow for both developers
+
+## Resources
+
+- [Model Context Protocol](https://modelcontextprotocol.io/) and its
+  [Python SDK](https://github.com/modelcontextprotocol/python-sdk)
+- [SWE-bench](https://www.swebench.com/)
+- [Program Synthesis with Large Language Models](https://arxiv.org/abs/2108.07732), the
+  paper that introduced MBPP
+- [uv documentation](https://docs.astral.sh/uv/)
+
+### AI usage
+
+AI tools helped to write the development infrastructure, its tests and the architecture
+documents, and to run checks. Both developers agreed on the architecture decisions, and
+a developer reviews every change before it is merged.
+
+## License
+
+[MIT](LICENSE)
