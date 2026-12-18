@@ -12,19 +12,20 @@ the plan and the task state; Git and GitHub hold the code and the evidence.
 Every planned item has a hierarchical number with two-digit levels, written at the start
 of its Jira summary:
 
-| Level | Example | Meaning | Git |
+| Level | Example | Jira issue | Git |
 |---|---|---|---|
-| 1 | `04` | Stage of the plan, such as a group of implementation steps or a milestone | None |
-| 2 | `04.02` | Task: one Jira issue, one branch, one Pull Request | Its own branch |
-| 3 | `04.02.01` | Step inside a task, when a task needs one | Commits on the task's branch |
+| 1 | `04` | Epic: one phase of the plan | None |
+| 2 | `04.02` | Task: one branch and one Pull Request | Its own branch |
+| 3 | `04.02.01` | Subtask, when a task needs one | Commits on its task's branch |
 
-- The Jira key (`AGENT-<number>`) identifies the issue in Git. The hierarchical number
-  only orders and groups the plan. Neither appears in branch names, Pull Request titles
-  or commit subjects ([CONTRIBUTING.md section 3](../../CONTRIBUTING.md#3-branches-and-commits)).
-- Numbers are never reused or renumbered. New work gets the next free number at its
-  level; dropped work keeps its number and is closed in Jira.
-- A level 3 step that grows into separate review work becomes a level 2 task with its
-  own issue and branch.
+- Jira issue keys (`AGENT-<number>`) remain the technical identifiers, used in commit
+  messages and Pull Requests. The hierarchical number only orders and groups the plan.
+  Neither appears in branch names, Pull Request titles or commit subjects
+  ([CONTRIBUTING.md section 3](../../CONTRIBUTING.md#3-branches-and-commits)).
+- Existing numbers are never renumbered or reused. New work gets the next free number
+  at its level; dropped work keeps its number and is closed in Jira.
+- A subtask that grows into separate review work becomes a task with its own issue and
+  branch.
 
 ## Decomposition, dependencies and parallel work
 
@@ -130,9 +131,16 @@ needs the state, not the conversation that produced it.
 | The *Handoff* section of the Pull Request description | The task has an open Pull Request |
 | A Jira comment on the task's issue | There is no Pull Request yet, or the task is blocked |
 
-A handoff is a few lines: the state, the next concrete step, unmerged prerequisites and
-open decisions. Update the same section or add a new comment when the state changes;
-do not keep a running log.
+A handoff is a few lines: the state, the next concrete step, unmerged prerequisites,
+open decisions and, where relevant, changed interfaces and the downstream tasks they
+affect. Refer to the *Implementation* and *Verification* sections of the Pull Request
+instead of repeating them. Update the same section or add a new comment when the state
+changes; do not keep a running log.
+
+After a merge, write the handoff as a Pull Request comment instead of editing the merged
+description. Editing it currently makes CI fail, as in the
+[example above](#example-ci-failure-after-a-merge), until that fix is merged and
+verified.
 
 A handoff never contains raw conversation logs or prompts, personal or tool-specific
 configuration, credentials, or subject or grader content. Private notes of a tool or a
@@ -144,7 +152,10 @@ developer can help their own sessions but never replace the shared handoff.
 
 1. Show the working tree status and run `git fetch --prune origin`. If there are
    uncommitted changes you do not own, stop and ask their owner.
-2. Read the Jira issue and the latest handoff in the Pull Request or Jira.
+2. Read the Jira issue and the latest handoff in the Pull Request or Jira. If Jira is
+   unavailable, use the accessible Pull Request information and the task context the
+   developer supplies, and name the missing information explicitly instead of
+   inventing it.
 3. Check that every prerequisite issue is merged into `main`. If one is missing, stop
    the dependent work and report it in the handoff.
 4. For a new task, follow the Start steps of
