@@ -1,0 +1,19 @@
+[project]
+name = "agent-smith"
+version = "0.1.0"
+description = "Code agent framework that solves programming tasks in a sandbox"
+requires-python = "==3.10.*"
+dependencies = []
+
+[dependency-groups]
+dev = [
+    "mypy",
+    "pre-commit",
+    "pytest",
+    "pytest-cov",
+    "ruff",
+]
+
+# There is no application package yet, so uv only manages the environment.
+[tool.uv]
+package = false
