@@ -66,7 +66,7 @@ specification, a shared interface or an architecture decision, whoever notices i
 Ambiguous requirements are questions, not change requests: ask before implementing.
 Unrelated problems found during a task get their own issue, unless the developer who
 approved the task explicitly extends its scope. The Pull Request then names the
-extension under *Review focus*.
+extension under *Changes*.
 
 ## Bug lifecycle
 
@@ -112,7 +112,7 @@ else.
 
 - A decision about components, shared interfaces, dependencies or external behaviour
   gets a record there. Process and infrastructure choices are recorded in the Pull
-  Request under *Technical decisions*, and in Jira when they fix a bug.
+  Request under *Changes*, and in Jira when they fix a bug.
 - A new record takes the next number (`D10`, `D11`, ...) and follows the existing
   structure: decision, rationale, consequences, and a status in the index table.
 - Agreed records keep their history. To change one, both developers agree first; the
@@ -133,7 +133,7 @@ needs the state, not the conversation that produced it.
 
 A handoff is a few lines: the state, the next concrete step, unmerged prerequisites,
 open decisions and, where relevant, changed interfaces and the downstream tasks they
-affect. Refer to the *Implementation* and *Verification* sections of the Pull Request
+affect. Refer to the *Changes* and *Verification* sections of the Pull Request
 instead of repeating them. Update the same section or add a new comment when the state
 changes; do not keep a running log.
 
@@ -171,4 +171,4 @@ developer can help their own sessions but never replace the shared handoff.
    [CONTRIBUTING.md section 4](../../CONTRIBUTING.md#4-approval-checkpoints). Mention any
    uncommitted work in the handoff.
 3. Update the handoff and the Jira status.
-4. Show the final `git status --short --branch`.
+4. Check `git status --short --branch` and report it only if it is not clean.
