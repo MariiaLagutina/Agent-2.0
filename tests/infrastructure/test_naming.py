@@ -119,6 +119,9 @@ def test_invalid_commit_messages(message: str, tmp_path: Path) -> None:
     assert main(["--message-file", str(path)]) == 1
 
 
+TEMPLATE = (Path(__file__).parents[2] / ".github/pull_request_template.md").read_text()
+
+
 @pytest.mark.parametrize(
     "description",
     [
@@ -126,6 +129,14 @@ def test_invalid_commit_messages(message: str, tmp_path: Path) -> None:
         DESCRIPTION.replace("\n", "\r\n"),
         DESCRIPTION.replace("- [ ]", "- [x]"),
         DESCRIPTION + "\nFollows AGENT-2.\n",
+        # Only the Jira reference is required; the template is guidance.
+        "Jira: AGENT-1",
+        "Fixes the CLI.\n\nJira: AGENT-1\n",
+        "- Jira: https://mlsp.atlassian.net/browse/AGENT-1",
+        f"Jira: {LINK}",
+        DESCRIPTION.replace(LINK, "AGENT-1"),
+        f"{DESCRIPTION}\nJira: AGENT-1\n",
+        TEMPLATE.replace("- Jira: <!--", "- Jira: AGENT-1 <!--"),
     ],
 )
 def test_valid_descriptions(description: str) -> None:
@@ -135,16 +146,34 @@ def test_valid_descriptions(description: str) -> None:
 @pytest.mark.parametrize(
     ("old", "new"),
     [
-        (DESCRIPTION, ""),
-        (LINK, "AGENT-1"),
         ("- Squash subject: `Fix CLI`\n", ""),
         ("- Squash body: `Jira: AGENT-1`\n", ""),
-        ("`Fix CLI`", "`AGENT-1: Fix CLI`"),
-        ("`Jira: AGENT-1`", "`AGENT-1`"),
-        ("`Jira: AGENT-1`", "`Jira: AGENT-2`"),
+        ("`Jira: AGENT-1`", "<!-- `Jira: AGENT-<number>` -->"),
+        ("## Acceptance criteria", "## Notes"),
         ("- [ ] The CLI reports errors", ""),
         ("- [ ] The CLI reports errors", "- The CLI reports errors"),
         ("The CLI reports errors", "<!-- criterion -->"),
+    ],
+)
+def test_incomplete_template_is_valid(old: str, new: str) -> None:
+    assert old in DESCRIPTION
+    assert main([f"--description={DESCRIPTION.replace(old, new)}"]) == 0
+
+
+@pytest.mark.parametrize(
+    ("old", "new"),
+    [
+        (DESCRIPTION, ""),
+        (f"- Jira: {LINK}", ""),
+        (f"- Jira: {LINK}", "Follows AGENT-1."),
+        ("`Fix CLI`", "`AGENT-1: Fix CLI`"),
+        ("`Fix CLI`", "`Fix CLI.`"),
+        ("`Fix CLI`", "Fix CLI"),
+        ("`Jira: AGENT-1`", "`AGENT-1`"),
+        ("`Jira: AGENT-1`", "`Jira: AGENT-2`"),
+        ("`Jira: AGENT-1`", "Jira: AGENT-1"),
+        ("- Squash body: `Jira: AGENT-1`", "- Squash body: `Jira: AGENT-1`\n" * 2),
+        (f"- Jira: {LINK}", f"- Jira: {LINK}\nJira: AGENT-2"),
     ],
 )
 def test_invalid_descriptions(old: str, new: str) -> None:
@@ -152,12 +181,18 @@ def test_invalid_descriptions(old: str, new: str) -> None:
     assert main([f"--description={DESCRIPTION.replace(old, new)}"]) == 1
 
 
+def test_unfilled_template_is_invalid() -> None:
+    assert main([f"--description={TEMPLATE}"]) == 1
+
+
 @pytest.mark.parametrize(
     "jira",
     [
         f"{LINK} {LINK}",
-        f"{LINK}\n- Jira: {LINK}",
         f"{LINK} https://mlsp.atlassian.net/browse/AGENT-1",
+        "AGENT-1 AGENT-1",
+        "AGENT-01",
+        "agent-1",
         "[AGENT-2](https://mlsp.atlassian.net/browse/AGENT-1)",
         "[AGENT-1](https://mlsp.atlassian.net/browse/AGENT-2)",
         "[AGENT-1](https://mlsp.atlassian.net/browse/AGENT-12)",
@@ -169,7 +204,7 @@ def test_invalid_descriptions(old: str, new: str) -> None:
         "[AGENT-1](http://mlsp.atlassian.net/browse/AGENT-1)",
         "[AGENT-1](https://example.com/browse/AGENT-1)",
         "[AGENT-1](https://mlsp.atlassian.net/browse/AGENT-1",
-        "https://mlsp.atlassian.net/browse/AGENT-1",
+        "https://mlsp.atlassian.net/browse/AGENT-1/",
     ],
 )
 def test_invalid_jira_links(jira: str) -> None:
@@ -235,3 +270,47 @@ def test_range_rejects_different_issues(git: Callable[..., str]) -> None:
 
 def test_unknown_range_is_an_error(git: Callable[..., str]) -> None:
     assert main(["--range", "missing..HEAD"]) == 2
+
+
+def merge_main(git: Callable[..., str], *message: str) -> None:
+    """Commit on main and merge it into the current branch, as GitHub does."""
+    git("switch", "main")
+    git("commit", "--allow-empty", "--message=Set up package\n\nJira: AGENT-2")
+    git("switch", "-")
+    git("merge", "--no-ff", "main", *message)
+
+
+def test_range_accepts_a_genuine_merge(git: Callable[..., str]) -> None:
+    git("commit", "--allow-empty", "--message=Base")
+    git("switch", "--create", "fix/cli")
+    git("commit", "--allow-empty", "--message=Fix CLI\n\nJira: AGENT-1")
+    merge_main(git, "--message=Merge branch 'main' into fix/cli")
+    git("commit", "--allow-empty", "--message=Test CLI\n\nJira: AGENT-1")
+
+    # As in CI and the hooks: the range excludes main's own commits.
+    assert main(["--range", "main..HEAD", f"--description={DESCRIPTION}"]) == 0
+    assert main(["--squash-only", "--range", "main..HEAD"]) == 1
+
+
+def test_merge_is_recognized_by_parents_not_subject(git: Callable[..., str]) -> None:
+    git("commit", "--allow-empty", "--message=Base")
+    git("commit", "--allow-empty", "--message=Merge branch 'main' into fix/cli")
+    assert main(["--range", "HEAD~1..HEAD"]) == 1
+
+
+def test_merge_with_a_jira_line_must_match(git: Callable[..., str]) -> None:
+    git("commit", "--allow-empty", "--message=Base")
+    git("switch", "--create", "fix/cli")
+    git("commit", "--allow-empty", "--message=Fix CLI\n\nJira: AGENT-1")
+    merge_main(git, "--message=Merge main into task branch", "--message=Jira: AGENT-3")
+    assert main(["--range", "main..HEAD"]) == 1
+    git("commit", "--amend", "--message=Merge main into task branch\n\nJira: AGENT-1")
+    assert main(["--range", "main..HEAD"]) == 0
+
+
+def test_squash_only_accepts_squash_commits(git: Callable[..., str]) -> None:
+    git("commit", "--allow-empty", "--message=Base")
+    git("commit", "--allow-empty", "--message=Fix CLI\n\nJira: AGENT-1")
+    assert main(["--squash-only", "--range", "HEAD~1..HEAD"]) == 0
+    git("commit", "--allow-empty", "--message=Merge pull request #1 from fix/cli")
+    assert main(["--squash-only", "--range", "HEAD~2..HEAD"]) == 1

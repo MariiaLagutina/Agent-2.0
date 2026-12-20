@@ -2,7 +2,8 @@
 
 The formats are defined in CONTRIBUTING.md section 3. Branches, titles and commit
 subjects are descriptive. Commit bodies and the description carry the Jira issue, and
-everything checked together must refer to the same one.
+everything checked together must refer to the same one. A genuine merge commit, one
+with more than one parent such as GitHub's "Update branch" creates, needs no Jira line.
 """
 
 import argparse
@@ -12,7 +13,8 @@ import sys
 from pathlib import Path
 
 MAX_SUBJECT_LENGTH = 72
-ISSUE = r"(?P<issue>AGENT-[1-9]\d*)"
+KEY = r"AGENT-[1-9]\d*"
+ISSUE = rf"(?P<issue>{KEY})"
 BRANCH = re.compile(r"(feature|fix|refactor|test|docs|chore)/[a-z0-9]+(-[a-z0-9]+)*")
 JIRA_TRAILER = re.compile(rf"Jira: {ISSUE}")
 ISSUE_MENTION = re.compile(r"\bAGENT-?\d", re.IGNORECASE)
@@ -20,14 +22,13 @@ ISSUE_MENTION = re.compile(r"\bAGENT-?\d", re.IGNORECASE)
 # Git ignores everything below this line, which `git commit --verbose` adds.
 SCISSORS = "# ------------------------ >8 ------------------------"
 COMMENT = re.compile(r"<!--.*?-->", re.DOTALL)
-JIRA_LINE = re.compile(r"^- Jira:(.*)$", re.MULTILINE)
-JIRA_LINK = re.compile(
-    rf" *\[{ISSUE}\]\(https://mlsp\.atlassian\.net/browse/(?P=issue)\) *"
-)
-SQUASH_SUBJECT = re.compile(r"^- Squash subject: *`([^`\n]*)` *$", re.MULTILINE)
-SQUASH_BODY = re.compile(r"^- Squash body: *`([^`\n]*)` *$", re.MULTILINE)
-CRITERIA = re.compile(r"^## Acceptance criteria *\n(.*?)(?=^## |\Z)", re.M | re.DOTALL)
-CHECKBOX = re.compile(r"^- \[[ xX]\] +\S", re.MULTILINE)
+JIRA_LINE = re.compile(r"^(?:- )?Jira:(.*)$", re.MULTILINE)
+JIRA_KEY = re.compile(KEY)
+JIRA_URL = re.compile(rf"https://mlsp\.atlassian\.net/browse/({KEY})")
+MARKDOWN_LINK = re.compile(rf"\[({KEY})\]\(([^()\s]*)\)")
+SQUASH_SUBJECT = re.compile(r"^- Squash subject:(.*)$", re.MULTILINE)
+SQUASH_BODY = re.compile(r"^- Squash body:(.*)$", re.MULTILINE)
+BACKTICKS = re.compile(r" *`([^`\n]*)` *")
 
 
 def git(*args: str) -> str:
@@ -60,52 +61,86 @@ def subject_errors(kind: str, text: str) -> list[str]:
     return [f"{kind} '{text}' {error}" for error in errors]
 
 
+def body_errors(subject: str, body: str) -> tuple[list[str], set[str]]:
+    """Return the problems in a commit body and its Jira issue."""
+    trailer = JIRA_TRAILER.fullmatch(body.split("\n\n")[-1].strip())
+    if trailer and len(ISSUE_MENTION.findall(body)) == 1:
+        return [], {trailer["issue"]}
+    error = (
+        f"commit '{subject}' needs a body that ends with a separate "
+        "'Jira: AGENT-<number>' line and names no other issue"
+    )
+    return [error], set()
+
+
 def check_message(message: str) -> tuple[list[str], set[str]]:
     """Return the problems in a commit message and its Jira issue."""
     subject, _, body = message.strip().partition("\n\n")
     # Git joins the lines of the first paragraph into the subject.
     subject = " ".join(subject.split())
-    errors = subject_errors("commit", subject)
-    trailer = JIRA_TRAILER.fullmatch(body.split("\n\n")[-1].strip())
-    if not trailer or len(ISSUE_MENTION.findall(body)) != 1:
-        errors.append(
-            f"commit '{subject}' needs a body that ends with a separate "
-            "'Jira: AGENT-<number>' line and names no other issue"
-        )
-    return errors, {trailer["issue"]} if trailer else set()
+    errors, issues = body_errors(subject, body)
+    return subject_errors("commit", subject) + errors, issues
+
+
+def jira_reference(value: str) -> str | None:
+    """Return the issue of a Jira key, issue link or Markdown issue link."""
+    value = value.strip()
+    if JIRA_KEY.fullmatch(value):
+        return value
+    url = JIRA_URL.fullmatch(value)
+    if url:
+        return url[1]
+    link = MARKDOWN_LINK.fullmatch(value)
+    url = JIRA_URL.fullmatch(link[2]) if link else None
+    if link and url and url[1] == link[1]:
+        return link[1]
+    return None
+
+
+def backticked(kind: str, values: list[str]) -> tuple[list[str], str | None]:
+    """Return the problems in an optional squash line and its value in backticks."""
+    # Unfilled template lines are empty once comments are removed.
+    filled = [value for value in values if value.strip()]
+    if not filled:
+        return [], None
+    value = BACKTICKS.fullmatch(filled[0]) if len(filled) == 1 else None
+    if not value:
+        return [f"description needs at most one '- {kind}:' line, in backticks"], None
+    return [], value[1]
 
 
 def check_description(description: str) -> tuple[list[str], set[str]]:
-    """Return the problems in a Pull Request description and its Jira issues."""
+    """Return the problems in a Pull Request description and its Jira issues.
+
+    Only the Jira reference is required. A planned squash message is optional, but
+    checked like a commit message when it is given. Other template sections are
+    review information, not format rules.
+    """
     # GitHub sends CRLF line endings. Comments are template instructions.
     text = COMMENT.sub("", description.replace("\r\n", "\n"))
     errors = []
     issues = set()
 
-    jira_lines = JIRA_LINE.findall(text)
-    link = JIRA_LINK.fullmatch(jira_lines[0]) if len(jira_lines) == 1 else None
-    if link:
-        issues.add(link["issue"])
+    references = [jira_reference(value) for value in JIRA_LINE.findall(text)]
+    if references and all(references):
+        issues |= {issue for issue in references if issue}
     else:
         errors.append(
-            "description needs one '- Jira: [AGENT-<number>](<its URL>)' line"
+            "description needs a 'Jira: AGENT-<number>' line, or 'Jira:' with "
+            "the issue link"
         )
 
-    subjects = SQUASH_SUBJECT.findall(text)
-    bodies = SQUASH_BODY.findall(text)
-    if len(subjects) == len(bodies) == 1:
-        squash_errors, squash_issues = check_message(f"{subjects[0]}\n\n{bodies[0]}")
+    subject_problems, subject = backticked(
+        "Squash subject", SQUASH_SUBJECT.findall(text)
+    )
+    body_problems, body = backticked("Squash body", SQUASH_BODY.findall(text))
+    errors += subject_problems + body_problems
+    if subject is not None:
+        errors += subject_errors("squash subject", subject)
+    if body is not None:
+        squash_errors, squash_issues = body_errors(subject or "squash", body)
         errors += squash_errors
         issues |= squash_issues
-    else:
-        errors.append(
-            "description needs one '- Squash subject:' and one '- Squash body:' line, "
-            "both in backticks"
-        )
-
-    criteria = CRITERIA.search(text)
-    if not criteria or not CHECKBOX.search(criteria[1]):
-        errors.append("description needs a checkbox for each acceptance criterion")
     return errors, issues
 
 
@@ -117,16 +152,31 @@ def read_message(path: str) -> str:
     )
 
 
-def check_range(revisions: str) -> tuple[list[str], set[str]]:
-    """Return the problems in each commit of a range and their Jira issues."""
+def check_range(
+    revisions: str, squash_only: bool = False
+) -> tuple[list[str], set[str]]:
+    """Return the problems in each commit of a range and their Jira issues.
+
+    A genuine merge commit, recognized by its parents and not by its subject, needs
+    no Jira line; one that has a valid line still counts for consistency. With
+    squash_only, as on main, a merge commit is an error.
+    """
     errors = []
     issues = set()
-    for record in git("log", "-z", "--format=%H%n%B", revisions).split("\0"):
-        commit, _, message = record.partition("\n")
-        if commit:
-            message_errors, message_issues = check_message(message)
-            errors += message_errors
-            issues |= message_issues
+    log = git("log", "-z", "--format=%H%n%P%n%B", revisions)
+    for record in log.split("\0"):
+        commit, _, rest = record.partition("\n")
+        parents, _, message = rest.partition("\n")
+        if not commit:
+            continue
+        message_errors, message_issues = check_message(message)
+        if len(parents.split()) > 1:
+            if squash_only:
+                message_errors = [f"merge commit {commit[:12]} is not allowed here"]
+            else:
+                message_errors = []
+        errors += message_errors
+        issues |= message_issues
     return errors, issues
 
 
@@ -141,6 +191,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--description", help="Pull Request description to check")
     parser.add_argument("--message-file", help="file that contains a commit message")
     parser.add_argument("--range", help="check each commit in a range such as A..B")
+    parser.add_argument(
+        "--squash-only",
+        action="store_true",
+        help="reject merge commits in the range, as on main",
+    )
     args = parser.parse_args(argv)
 
     branches = [args.branch] if args.branch is not None else []
@@ -152,7 +207,7 @@ def main(argv: list[str] | None = None) -> int:
         if args.message_file:
             results.append(check_message(read_message(args.message_file)))
         if args.range:
-            results.append(check_range(args.range))
+            results.append(check_range(args.range, args.squash_only))
     except subprocess.CalledProcessError as error:
         print(f"Git failed: {error.stderr.strip()}", file=sys.stderr)
         return 2
