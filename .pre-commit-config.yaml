@@ -1,4 +1,5 @@
-# Every hook runs the locked tools through uv, so local results match CI.
+# Lightweight local checks: confidentiality and naming. The full quality suite
+# runs in CI before merging, and locally with scripts/check.sh.
 # Hooks only check files and never rewrite them: benchmark evidence must stay
 # exactly as it was produced.
 default_install_hook_types: [pre-commit, commit-msg, pre-push]
@@ -7,9 +8,9 @@ default_stages: [pre-commit]
 repos:
   - repo: local
     hooks:
-      - id: quality
-        name: confidentiality, lint, format and types
-        entry: scripts/check.sh confidentiality lint format types
+      - id: confidentiality
+        name: confidentiality
+        entry: scripts/check.sh confidentiality
         language: system
         always_run: true
         pass_filenames: false
@@ -32,14 +33,6 @@ repos:
       - id: pushed-commits
         name: branch name and pushed commits
         entry: scripts/check_push.sh
-        language: system
-        stages: [pre-push]
-        always_run: true
-        pass_filenames: false
-
-      - id: tests
-        name: tests
-        entry: scripts/check.sh tests
         language: system
         stages: [pre-push]
         always_run: true

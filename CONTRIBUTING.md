@@ -158,7 +158,9 @@ Fetching and fast-forwarding a clean `main` need no separate approval.
 - Only the PR author pushes to the task branch by default. Reviewers leave
   findings instead of pushing fixes.
 - Stage files by explicit path and review `git diff --cached` before committing.
-- Run the quality checks (section 8) before requesting Publish approval.
+- Intermediate commits and pushes to a task branch need only the lightweight hook
+  checks; CI does not have to pass on every intermediate push. Run the full quality
+  checks (section 8) before requesting Publish approval and review.
 - To bring in changes from `main`, merge `origin/main` into the task branch, or use
   GitHub's **Update branch** button. Do not rebase or force-push a branch that is
   under review. For a local merge, use the subject `Merge main into task branch` and
@@ -320,13 +322,13 @@ Never reuse a completed branch. Start follow-up work from an updated `main`.
 ## 8. Quality checks
 
 Python 3.10 and `uv` are required. Run the setup once per clone; it installs the
-locked tools and the Git hooks:
+locked tools and the lightweight Git hooks:
 
 ```bash
 scripts/setup.sh
 ```
 
-Run every check before requesting Publish approval:
+Run every check locally before requesting Publish approval and review:
 
 ```bash
 scripts/check.sh               # everything
@@ -343,14 +345,18 @@ scripts/check.sh lint format   # only the named checks
 To fix lint and format findings, run `uv run --locked ruff check --fix .` and
 `uv run --locked ruff format .`.
 
-The same scripts run in the hooks and in CI:
+The hooks run only fast confidentiality and naming checks, so the full suite is not
+repeated on every commit and push. CI runs the complete suite with the same scripts:
 
 | Where | What runs |
 |---|---|
-| `pre-commit` hook | All checks except tests |
+| `pre-commit` hook | Confidentiality of tracked and staged files |
 | `commit-msg` hook | Branch name, commit message format, same Jira issue as earlier commits, confidentiality |
-| `pre-push` hook | Branch name, each commit to be pushed, tests |
+| `pre-push` hook | Branch name, confidentiality and naming of each commit to be pushed |
 | CI | All checks, each commit, the Pull Request title and Jira reference, and commit messages on `main` (squash commits only) |
+
+- Every CI check must pass on the latest commit before a merge. A failing run on an
+  intermediate push does not block further work on the task branch.
 
 - The hooks only check files; they never rewrite them, so benchmark evidence stays
   as it was produced.
