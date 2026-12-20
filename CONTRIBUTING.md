@@ -51,6 +51,7 @@ a separate issue and branch.
 | Commit subject | Imperative summary | `Implement HTTP provider adapter` |
 | Commit body | Ends with `Jira: AGENT-<number>` | `Jira: AGENT-30` |
 | PR title | Descriptive summary | `Implement HTTP provider adapter` |
+| PR description | Contains a `Jira:` line with the issue key or link | `Jira: AGENT-30` |
 | Squash commit | Same as commit | Same as commit |
 
 - Branch types: `feature`, `fix`, `refactor`, `test`, `docs`, `chore`.
@@ -58,8 +59,11 @@ a separate issue and branch.
 - Do not put Jira issue numbers in branch names, PR titles or commit subjects.
 - End every commit message with the line `Jira: AGENT-<number>`, separated by a blank
   line. The body names no other issue. An explanation before that line is optional.
+- Exception: a genuine merge commit, one with more than one parent, needs no `Jira:`
+  line. This covers GitHub's **Update branch** button. The checks recognize merges by
+  their parents, not their subject, and still scan them for confidentiality.
 - All commits, the PR description and the planned squash commit must name the same
-  issue.
+  issue. A merge commit that has a `Jira:` line must name it too.
 - Keep commit subjects and PR titles within 72 characters, with no final period.
 
 ```bash
@@ -86,13 +90,15 @@ An AI tool needs explicit human approval at three checkpoints per task:
 
 | Checkpoint | Show first | Approval covers |
 |---|---|---|
-| **Start** | Task scope, Jira issue, branch name | Creating the branch |
-| **Publish** | Full diff including new files, verification results, commit message, PR title and description | Staging, commit, push and PR creation |
+| **Start** | Task scope, Jira issue, branch name | Creating the branch, local work and commits within the scope |
+| **Publish** | Full diff including new files, verification results, commits, PR title and description | Push and PR creation, and later pushes within the same scope |
 | **Merge and cleanup** | PR number, head SHA, target branch, approval and CI status, squash message | Squash merge, `main` synchronization and verified branch deletion (section 7) |
 
 - Operations within an approved checkpoint need no further confirmation.
 - An approval covers one task and only what was shown.
-- Further commits to an open Pull Request need a new Publish approval.
+- Later pushes to an open Pull Request need no new Publish approval while they stay
+  within the approved scope: review fixes, merges from `main` and minor corrections.
+  A change of scope needs a new approval.
 - Worktrees, Pull Request comments, repository settings and any other Git or
   GitHub change need their own approval.
 
@@ -111,8 +117,12 @@ of the developer who owns them.
 
 ## 5. Task workflow
 
-Show the current branch and working tree status when starting a task, after
-switching branches, and after returning to `main` when a task is complete:
+Task numbering, dependencies, change requests, bugs and session handoffs are covered
+in the [engineering workflow](docs/project-management/README.md). The Git steps below
+take precedence.
+
+Check the working tree before starting a task and before switching branches. Report
+it only when it is not clean:
 
 ```bash
 git status --short --branch
@@ -149,30 +159,46 @@ Fetching and fast-forwarding a clean `main` need no separate approval.
   findings instead of pushing fixes.
 - Stage files by explicit path and review `git diff --cached` before committing.
 - Run the quality checks (section 8) before requesting Publish approval.
-- To bring in changes from `main`, merge `origin/main` into the task branch.
-  Do not rebase or force-push a branch that is under review. Use the
-  subject `Merge main into task branch` and the usual `Jira:` line.
+- To bring in changes from `main`, merge `origin/main` into the task branch, or use
+  GitHub's **Update branch** button. Do not rebase or force-push a branch that is
+  under review. For a local merge, use the subject `Merge main into task branch` and
+  the usual `Jira:` line, which the `commit-msg` hook checks.
 - Discuss interface and architecture changes with the other developer before
   implementing them.
 
 ### Open a Pull Request
 
-- Complete every section of the Pull Request template.
-- Give each acceptance criterion of the Jira issue its own checkbox. Generic items
-  do not replace them.
-- Check a box only when there is evidence for it. An AI tool never checks a human
-  review or approval item unless that person has explicitly confirmed it.
-- State the planned squash commit subject and body in the description.
-- Keep Pull Requests small enough to review properly.
-- Request a review from the other developer.
+CI requires only a `Jira:` line in the description, with the issue key
+(`Jira: AGENT-30`) or its link. The rest of the Pull Request template is a guide
+for the reviewer, not a format rule; use what helps the review:
+
+- the acceptance criteria of the Jira issue, one checkbox each, and how each was
+  verified
+- the verification results, technical decisions and limitations
+- the planned squash subject and body, in the template's `- Squash subject:` and
+  `- Squash body:` lines; CI checks them like a commit message when they are given
+- the handoff ([engineering workflow](docs/project-management/README.md#session-handoffs))
+
+Check a box only when there is evidence for it. An AI tool never checks a human
+review or approval item unless that person has explicitly confirmed it.
+
+Keep Pull Requests small enough to review properly, and request a review from the
+other developer.
 
 ## 6. Peer review
 
 **Every Pull Request needs explicit approval from the other developer before it is
 merged.** An AI review can support this decision but never replaces it.
 
-Approval covers only the revision that was reviewed. **Any new commit, including
-a merge from `main`, requires renewed approval.**
+GitHub keeps an approval when new commits are pushed. The author decides whether
+a change needs a new review:
+
+| Change after approval | Renewed review |
+|---|---|
+| Implementation, architecture, interface or security change | **Required**: re-request the review and wait for a new approval |
+| Merge from `main` without conflicts, minor correction (typo, wording, formatting, a check fix with no change in behaviour) | Not required; mention it in a PR comment |
+
+When in doubt, re-request the review.
 
 ### Implementation mode and review mode
 
@@ -232,25 +258,27 @@ approval.
 
 Confirm that:
 
-- the other developer has approved the current head commit
-- all CI checks have passed on that commit
+- the other developer has approved the Pull Request, and re-approved after any change
+  that needs renewed review (section 6)
+- all CI checks have passed on the current head commit
 - all conversations are resolved and there are no conflicts
-- the planned squash commit message in the PR description passed the CI naming check
+- the squash subject and body to be used follow section 3, and passed the CI naming
+  check if they are in the PR description
 
 Then, after Merge and cleanup approval, **squash merge**, the only merge method
 allowed. Do not use auto-merge.
 
 By default, GitHub leaves the squash commit body empty, which would lose the Jira
-issue. Always set the subject and body approved at the checkpoint, which are the ones
-in the PR description:
+issue. Always set the subject and body approved at the checkpoint:
 
 ```bash
 gh pr merge <number> --squash --match-head-commit <head-sha> \
   --subject "<imperative summary>" --body "Jira: AGENT-<number>"
 ```
 
-Before the merge, CI checks only the planned message. Verify the actual commit
-after the merge, as described below.
+Before the merge, CI checks only the planned message, if the description has one.
+After the merge, CI on `main` checks the actual commit and rejects merge commits;
+verify it as described below.
 
 ### After merging
 
@@ -322,7 +350,7 @@ The same scripts run in the hooks and in CI:
 | `pre-commit` hook | All checks except tests |
 | `commit-msg` hook | Branch name, commit message format, same Jira issue as earlier commits, confidentiality |
 | `pre-push` hook | Branch name, each commit to be pushed, tests |
-| CI | All checks, each commit, the Pull Request title and description, and commit messages on `main` |
+| CI | All checks, each commit, the Pull Request title and Jira reference, and commit messages on `main` (squash commits only) |
 
 - The hooks only check files; they never rewrite them, so benchmark evidence stays
   as it was produced.

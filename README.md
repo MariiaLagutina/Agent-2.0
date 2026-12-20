@@ -58,6 +58,8 @@ The setup script installs the locked development tools and the Git hooks.
   and the open points
 - [Shared interfaces](docs/architecture/interfaces.md): contracts between the components
 - [Contributing](CONTRIBUTING.md): the workflow for both developers
+- [Engineering workflow](docs/project-management/README.md): task planning, change
+  requests, bugs, decisions and session handoffs
 
 ## Resources
 
