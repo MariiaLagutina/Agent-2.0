@@ -1,8 +1,8 @@
-"""Task input and solution output models.
+"""Task input, sandbox configuration and solution output models.
 
 The field names, types and defaults are fixed by the project requirements, because the
 evaluation reads the task files and the output file with them. Do not rename or remove
-fields; extra fields in task files are ignored.
+fields; extra fields in task and configuration files are ignored.
 """
 
 from datetime import datetime
@@ -33,6 +33,44 @@ class SWEBenchTaskInput(BaseModel):
     eval_script: str = Field(..., description="Script that evaluates a patch")
     hints_text: str = Field(default="", description="Optional hints, may be empty")
     repo: str = Field(default="", description="Repository name, such as owner/name")
+
+
+class SandboxConfig(BaseModel):
+    """Limits and allowlists of the sandbox, loaded from a JSON configuration file.
+
+    Imports and directories not listed are blocked. An import entry ending in ``.*``
+    also allows the module's submodules. Enforcing these rules is the sandbox's job.
+    """
+
+    authorized_imports: list[str] = Field(
+        default_factory=lambda: [
+            "math",
+            "math.*",
+            "collections",
+            "collections.*",
+            "itertools",
+            "re",
+            "json",
+            "typing",
+            "typing.*",
+            "functools",
+            "operator",
+            "heapq",
+            "bisect",
+            "copy",
+            "string",
+            "random",
+            "datetime",
+            "datetime.*",
+            "array",
+            "cmath",
+        ]
+    )
+    allowed_directories: list[str] = Field(
+        default_factory=lambda: ["/testbed", "/tmp/agent"]
+    )
+    max_execution_time_seconds: int = 30
+    max_memory_mb: int = 512
 
 
 class StepMetrics(BaseModel):
