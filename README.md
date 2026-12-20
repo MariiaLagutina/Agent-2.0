@@ -14,12 +14,13 @@ an agent framework.
 
 ## Project status
 
-**Stage: Collaborative Development.** The agent is not implemented yet, so there is nothing to
-run except the development checks.
+**Stage: Collaborative Development.** The installable application package scaffold is
+available, but the agent runtime is not implemented yet.
 
 | Part | Status |
 |---|---|
 | Development environment, Git hooks and CI | Available |
+| Python application packages | Scaffolded |
 | Architecture and shared interfaces | Documented, not implemented |
 | Sandbox, MCP servers and agent loop | Planned |
 | MBPP and SWE-bench agents | Planned |
@@ -45,6 +46,7 @@ The setup script installs the locked development tools and the Git hooks.
 | `scripts/setup.sh` | Prepare the environment; safe to run again |
 | `scripts/check.sh` | Run every check |
 | `scripts/check.sh lint format` | Run only the named checks: `confidentiality`, `lint`, `format`, `types`, `tests` |
+| `uv build` | Build the source distribution and wheel |
 | `uv run --locked ruff check --fix .` | Fix lint findings |
 | `uv run --locked ruff format .` | Format the code |
 
@@ -56,6 +58,8 @@ The setup script installs the locked development tools and the Git hooks.
   and the open points
 - [Shared interfaces](docs/architecture/interfaces.md): contracts between the components
 - [Contributing](CONTRIBUTING.md): the workflow for both developers
+- [Engineering workflow](docs/project-management/README.md): task planning, change
+  requests, bugs, decisions and session handoffs
 
 ## Resources
 

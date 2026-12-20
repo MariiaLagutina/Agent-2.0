@@ -55,6 +55,7 @@ each tool can be used and tested alone.
 ```text
 src/
   agent_smith/
+    __init__.py
     models.py          task, output, metrics and configuration models
     interfaces.py      the contracts in interfaces.md
     loop.py            agent loop and budget
@@ -65,7 +66,9 @@ src/
     mcp_client.py
     tools/             tool logic, independent of MCP
   agent_mbpp/          entry point and MBPP strategy
+    __init__.py
   agent_swebench/      entry point and SWE-bench strategy
+    __init__.py
 mcp_tools_mbpp.py      MCP servers: thin wrappers around agent_smith.tools
 mcp_tools_swebench.py
 sandbox_template.json
@@ -74,6 +77,11 @@ providers.json         URLs, models and names of key variables, never keys
 tests/
 docs/
 ```
+
+The three packages under `src/` are included in the `agent-smith` distribution.
+The `uv_build` backend packages them; run `uv build` to produce the wheel and source
+distribution. The `mcp_tools_*.py` files are standalone repository-root modules, not
+packages.
 
 Create a file only when the task that needs it starts.
 
