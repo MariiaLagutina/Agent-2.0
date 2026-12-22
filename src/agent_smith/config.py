@@ -7,9 +7,10 @@ accepts a key, because command lines are visible in process lists and shell hist
 
 Provider ``mock`` is built in. It needs no keys and no ``providers.json``.
 
-The ``.env`` file is read, never exported: keys stay out of ``os.environ``, so child
-processes such as containers and MCP servers cannot inherit them. Error messages name
-variables and line numbers, never values.
+The ``.env`` file is read, never exported, so its keys stay out of ``os.environ``.
+Keys may still be in the process environment itself: whoever starts the sandbox, a
+container or an MCP server must pass an explicitly sanitized environment. Error
+messages name variables and line numbers, never values.
 """
 
 import json
@@ -198,7 +199,8 @@ def read_env_file(path: Path | None) -> dict[str, str]:
 def collect_api_keys(base: str, settings: Mapping[str, str]) -> tuple[SecretStr, ...]:
     """Return the keys in ``base``, ``base_1``, ``base_2``, ... in numeric order.
 
-    Empty values are skipped and duplicates are kept once.
+    The unsuffixed ``base`` always comes first, before ``base_1``. Empty values are
+    skipped and duplicates are kept once, at their first position.
     """
     numbered = re.compile(re.escape(base) + r"_([1-9][0-9]*)")
     names = sorted(

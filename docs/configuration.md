@@ -36,15 +36,21 @@ OPENROUTER_API_KEY_2=...
 OPENROUTER_API_KEY_3=...
 ```
 
-Keys are used in that numeric order. Empty values are skipped and duplicates count
-once. If a real provider has no key, loading stops with a message that names the
-variable to set.
+Keys are used in a fixed order: the unsuffixed variable first, then `_1`, `_2`, `_3`,
+... by number, so `OPENROUTER_API_KEY` comes before `OPENROUTER_API_KEY_1` when both
+exist. Empty values are skipped and duplicates count once, at their first position.
+If a real provider has no key, loading stops with a message that names the variable
+to set.
 
 Copy [`.env.example`](../.env.example) to `.env` and fill it in locally. `.env` is
 ignored by Git and rejected by the confidentiality check.
 
-- `.env` is read, never exported. Keys therefore do not reach `os.environ`, so
-  containers and MCP servers started by the agent cannot inherit them.
+- `.env` is read, never exported, so its keys do not reach `os.environ`.
+- Keys may already be in the parent process environment, for example when an
+  evaluation script exports them. Child processes inherit that environment by
+  default, so the sandbox worker, containers and MCP servers must each be started
+  with an explicitly sanitized environment that contains no credentials. That is the
+  job of the components that start them, not of this loader.
 - Keys are held as `SecretStr`, which masks them in `repr` and logs. Errors name
   variables and line numbers, never values.
 

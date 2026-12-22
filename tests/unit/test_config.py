@@ -187,7 +187,9 @@ def test_request_timeout_argument_overrides_environ(tmp_path: Path) -> None:
     assert config.request_timeout == 25.0
 
 
-@pytest.mark.parametrize("raw_timeout", ["abc", "0", "-1", "inf", "nan"])
+@pytest.mark.parametrize(
+    "raw_timeout", ["abc", "0", "-0", "-1", "inf", "-inf", "nan", "1e999"]
+)
 def test_invalid_timeout_from_environ_raises(tmp_path: Path, raw_timeout: str) -> None:
     with pytest.raises(ConfigError):
         load_llm_config(
@@ -198,7 +200,9 @@ def test_invalid_timeout_from_environ_raises(tmp_path: Path, raw_timeout: str) -
         )
 
 
-@pytest.mark.parametrize("timeout", [0, -5.0, float("inf"), float("nan")])
+@pytest.mark.parametrize(
+    "timeout", [0, -0.0, -5.0, float("inf"), float("-inf"), float("nan")]
+)
 def test_invalid_timeout_argument_raises(tmp_path: Path, timeout: float) -> None:
     with pytest.raises(ConfigError):
         load_llm_config(
@@ -591,3 +595,52 @@ def test_load_providers_error_names_field_location(tmp_path: Path) -> None:
     path.write_text(json.dumps({"providers": {"openrouter": {}}}), encoding="utf-8")
     with pytest.raises(ConfigError, match=r"providers\.openrouter\.base_url"):
         load_providers(path)
+
+
+def test_unsuffixed_api_key_comes_before_suffix_one(tmp_path: Path) -> None:
+    providers_file = _write_providers(tmp_path, default_model="model-a")
+    for environ in (
+        {"OPENROUTER_API_KEY_1": "fake-key-1", "OPENROUTER_API_KEY": "fake-key-a"},
+        {"OPENROUTER_API_KEY": "fake-key-a", "OPENROUTER_API_KEY_1": "fake-key-1"},
+    ):
+        config = load_llm_config(
+            provider="openrouter",
+            environ=environ,
+            env_file=None,
+            providers_file=providers_file,
+        )
+        assert [k.get_secret_value() for k in config.api_keys] == [
+            "fake-key-a",
+            "fake-key-1",
+        ]
+
+
+def test_same_value_in_unsuffixed_and_suffix_one_counts_once() -> None:
+    keys = collect_api_keys(
+        "OPENROUTER_API_KEY",
+        {"OPENROUTER_API_KEY_1": "fake-key-a", "OPENROUTER_API_KEY": "fake-key-a"},
+    )
+    assert [k.get_secret_value() for k in keys] == ["fake-key-a"]
+
+
+@pytest.mark.parametrize("timeout", [0.001, 1, 900.0])
+def test_positive_finite_timeout_is_accepted(tmp_path: Path, timeout: float) -> None:
+    config = load_llm_config(
+        provider="mock",
+        request_timeout=timeout,
+        environ={},
+        env_file=None,
+        providers_file=tmp_path / "missing.json",
+    )
+    assert config.request_timeout == timeout
+
+
+@pytest.mark.parametrize("raw_timeout", ["", "   "])
+def test_blank_timeout_variable_means_default(tmp_path: Path, raw_timeout: str) -> None:
+    config = load_llm_config(
+        provider="mock",
+        environ={"AGENT_SMITH_REQUEST_TIMEOUT": raw_timeout},
+        env_file=None,
+        providers_file=tmp_path / "missing.json",
+    )
+    assert config.request_timeout == 60.0
