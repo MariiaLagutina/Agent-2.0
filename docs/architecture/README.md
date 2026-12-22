@@ -190,8 +190,11 @@ command line selects the matching entry.
 
 Each row is one or more small Pull Requests, reviewed by the other developer.
 
-**Step 0, together:** `models.py`, `interfaces.py`, packaging, and simple fakes of
-`LLMClient` and `Sandbox`. After this merge both streams work independently.
+**Step 0, together:** `models.py`, `interfaces.py`, packaging, and deterministic fakes
+of `LLMClient` and `Sandbox`. `agent_smith.fakes.FakeLLMClient` and
+`agent_smith.fakes.FakeSandbox` consume scripted replies, execution results and errors;
+they need no provider credentials or Docker. After this merge both streams work
+independently.
 
 | Step | Stream A: agent | Stream B: sandbox and tools |
 |---|---|---|
