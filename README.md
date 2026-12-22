@@ -57,6 +57,7 @@ The setup script installs the locked development tools and the Git hooks.
 - [Architecture decisions](docs/architecture/adr/decisions.md): what we decided and why,
   and the open points
 - [Shared interfaces](docs/architecture/interfaces.md): contracts between the components
+- [Configuration](docs/configuration.md): LLM provider, model, timeout and API keys
 - [Contributing](CONTRIBUTING.md): the workflow for both developers
 - [Engineering workflow](docs/project-management/README.md): task planning, change
   requests, bugs, decisions and session handoffs
