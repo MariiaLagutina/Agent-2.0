@@ -50,6 +50,21 @@ The setup script installs the locked development tools and the Git hooks.
 | `uv run --locked ruff check --fix .` | Fix lint findings |
 | `uv run --locked ruff format .` | Format the code |
 
+### Minimal CLI smoke run
+
+The benchmark modules currently provide a CLI smoke run that validates the task and
+optional sandbox configuration, then calls the deterministic fake LLM once. It does not
+solve the task; its output is marked unsuccessful to make that clear.
+
+```bash
+uv run python -m agent_mbpp --task-file task.json --model-name mock
+uv run python -m agent_swebench --task-file task.json --config-file sandbox.json \
+  --model-name mock --output solution.json
+```
+
+Use `--help` for the available options. Invalid input exits with status 2; an output
+file write failure exits with status 1.
+
 ## Documentation
 
 - [Architecture](docs/architecture/README.md): components, repository structure and
