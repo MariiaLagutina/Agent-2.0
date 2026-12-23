@@ -24,6 +24,15 @@ Each setting comes from the first source that has it:
 The provider is a name from `providers.json`, its base URL, or `mock`. A trailing `/`
 in the URL is ignored.
 
+## Request timeout and deadline
+
+Each request gets the request timeout, shortened to the time left before the task's
+deadline. No request starts once the deadline is reached, and a response that
+completes after it is rejected. `httpx` applies the timeout to each phase of a
+request separately (connecting, sending, each read), not to the whole request, so it
+is not a strict limit on wall-clock time: a server that keeps sending data slowly can
+hold a request past the deadline until the response is complete.
+
 ## API keys
 
 Keys come only from the environment or `.env`. Command-line arguments are visible in
