@@ -86,3 +86,10 @@ rejected.
 `AGENT_SMITH_PROVIDER=mock` selects the built-in mock provider. It needs no keys, no
 `providers.json` and no network, and its model defaults to `mock`. Tests and checks use
 it, never real keys.
+
+## Request progress
+
+The command-line entry points write generic model-request waiting, completion and
+failure messages to standard error. The result JSON remains on standard output (or in
+the selected output file). Progress messages do not include request contents, provider
+errors, model credentials or other secret values.

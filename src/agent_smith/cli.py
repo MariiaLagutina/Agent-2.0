@@ -11,7 +11,7 @@ from pydantic import BaseModel, ValidationError
 
 from agent_smith.config import ConfigError, load_llm_config
 from agent_smith.fakes import FakeLLMClient
-from agent_smith.interfaces import LLMReply, Message
+from agent_smith.interfaces import LLMError, LLMReply, Message
 from agent_smith.models import (
     MBPPTaskInput,
     SandboxConfig,
@@ -19,6 +19,7 @@ from agent_smith.models import (
     StepMetrics,
     SWEBenchTaskInput,
 )
+from agent_smith.progress import ProgressLLMClient
 
 ModelT = TypeVar("ModelT", bound=BaseModel)
 
@@ -77,13 +78,16 @@ def run_cli(
         api_url="fake://llm",
         model_name=llm_config.model,
     )
-    client = FakeLLMClient([fake_reply])
-    reply = client.complete(
-        [Message("user", f"{task_description}\n{prompt}")],
-        max_output_tokens=1,
-        stop=(),
-        deadline=time.monotonic() + 1.0,
-    )
+    client = ProgressLLMClient(FakeLLMClient([fake_reply]))
+    try:
+        reply = client.complete(
+            [Message("user", f"{task_description}\n{prompt}")],
+            max_output_tokens=1,
+            stop=(),
+            deadline=time.monotonic() + 1.0,
+        )
+    except LLMError:
+        return 1
 
     result = SolutionOutput(
         task_id=task_id,
