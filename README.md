@@ -50,6 +50,15 @@ The setup script installs the locked development tools and the Git hooks.
 | `uv run --locked ruff check --fix .` | Fix lint findings |
 | `uv run --locked ruff format .` | Format the code |
 
+### Docker environment verification
+
+Verified locally on 2026-12-28:
+
+- Docker version: `Docker version 28.3.0, build 38b7060`
+- Smoke test: `docker run --rm hello-world`
+- Result: Passed; the container printed “Hello from Docker!”
+- No generated benchmark or agent code was executed.
+
 ### Minimal CLI smoke run
 
 The benchmark modules currently provide a CLI smoke run that validates the task and
