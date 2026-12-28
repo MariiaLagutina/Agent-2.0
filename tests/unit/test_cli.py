@@ -50,6 +50,31 @@ def test_mbpp_cli_loads_inputs_and_writes_fake_result(tmp_path: Path) -> None:
     assert "fake response" in result["steps"][0]["llm_output"].lower()
 
 
+def test_cli_keeps_progress_on_stderr_and_json_on_stdout(
+    tmp_path: Path, capsys: pytest.CaptureFixture[str]
+) -> None:
+    task_file = tmp_path / "task.json"
+    task_file.write_text(
+        json.dumps(
+            {
+                "task_id": 7,
+                "task_definition": "Add two values.",
+                "function_definition": "def add(a, b):",
+            }
+        ),
+        encoding="utf-8",
+    )
+
+    exit_code = run_cli("mbpp", ["--task-file", str(task_file)])
+
+    captured = capsys.readouterr()
+    result = json.loads(captured.out)
+    assert exit_code == 0
+    assert result["task_id"] == "7"
+    assert "Waiting for model response..." in captured.err
+    assert "Model request completed." in captured.err
+
+
 def test_swebench_cli_reports_invalid_task_json(
     tmp_path: Path, capsys: pytest.CaptureFixture[str]
 ) -> None:
