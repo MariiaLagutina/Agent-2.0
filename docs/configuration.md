@@ -53,9 +53,52 @@ must be an object: any other value is never replaced by an estimate.
 
 A reply with `null` or empty content is a valid, empty reply. A response without a
 first choice, a message or a `content` field, or with invalid usage, is malformed and
-fails the request, like an error status or a transport error. These failures name only the provider and the
-HTTP status, error type or missing field, never the key, the request or the response
-body. Detailed error classification and retries are not implemented yet.
+fails the request (see below).
+
+## Request errors
+
+A failed request raises a subclass of `LLMError` from `agent_smith.llm.errors`, so
+code that only needs "no reply" keeps catching `LLMError`. Each error carries the
+request count, the HTTP status if there was a response, and a `Retry-After` delay in
+seconds where the provider gave a valid one.
+
+| Error | Cause | Retry hint kept |
+|---|---|---|
+| `LLMDeadlineError` | Task deadline reached before or during the request | No |
+| `LLMTimeoutError` | Request timeout, HTTP 408 | No |
+| `LLMTransportError` | Connection, protocol or proxy failure | No |
+| `LLMRateLimitError` | HTTP 429 | Yes |
+| `LLMQuotaError` | HTTP 402; HTTP 429 with a known quota error code | Yes |
+| `LLMAuthenticationError` | HTTP 401: credentials rejected | No |
+| `LLMForbiddenError` | HTTP 403: valid credentials, request not allowed | No |
+| `LLMInvalidRequestError` | 3xx (redirects are never followed), 404, other 4xx | No |
+| `LLMProviderError` | 5xx, other statuses; a success body that is unusable or reports an error | 5xx only |
+
+- A 429 counts as exhausted quota only when the body's `error.code` or `error.type`
+  is an allowlisted code (`insufficient_quota`); otherwise it is a rate limit.
+- A successful status is not a completion when the body or its first choice has a
+  non-null `error`, or that choice's `finish_reason` is `"error"`. Its content is not
+  read: the error is always an `LLMProviderError`, without a retry hint.
+- `Retry-After` accepts a non-negative number of seconds or an HTTP date; a past
+  date gives 0. Anything else is ignored.
+- Messages name only the provider and the HTTP status, `httpx` error type or
+  malformed field: never the key, the request, the response body or the provider's
+  own message.
+
+Quota classification is best effort:
+
+- Providers do not share a quota signal. `insufficient_quota` is an OpenAI-style code;
+  other providers may report an exhausted quota or budget as a plain 429, a 402, a
+  403 or a 200 with an embedded error. Those are classified by status alone, so a
+  quota problem can surface as `LLMRateLimitError`, `LLMForbiddenError` or
+  `LLMProviderError`.
+- A provider may also use the same code for a short-term limit. Add a code to the
+  allowlist only when that provider documents it as exhausted quota.
+- A 402 or an allowlisted 429 says that the key's quota is exhausted, not for how long.
+  A `Retry-After` on those is kept as the provider sent it.
+
+The errors only describe the failure. Retries, key rotation and fallback are not
+implemented yet.
 
 ## API keys
 
