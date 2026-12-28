@@ -1,8 +1,9 @@
 """HTTP adapter for providers that offer the OpenAI-compatible chat format.
 
 It builds chat completion requests, sends them over a pooled HTTP client within the
-caller's deadline, and returns the raw response with its duration. Response parsing,
-error classification, retries and key rotation belong to later tasks.
+caller's deadline, and parses successful responses into text and usage. ``complete``
+implements ``LLMClient`` with a single request and the first key: detailed error
+classification, retries and key rotation belong to later tasks.
 
 The API key is revealed only when the ``Authorization`` header is built. ``httpx``
 masks that header in ``repr``, and the adapter never logs headers.
@@ -22,6 +23,7 @@ past the deadline. The check after the request then rejects the late response, b
 the time is already spent.
 """
 
+import logging
 import time
 from collections.abc import Callable, Sequence
 from dataclasses import dataclass
@@ -31,9 +33,11 @@ import httpx
 from pydantic import SecretStr
 
 from agent_smith.config import LLMConfig
-from agent_smith.interfaces import LLMError, Message
+from agent_smith.interfaces import LLMError, LLMReply, Message
 
 CHAT_COMPLETIONS_PATH = "/chat/completions"
+
+logger = logging.getLogger(__name__)
 
 
 @dataclass(frozen=True)
@@ -70,10 +74,77 @@ class OpenAICompatibleAdapter:
         if not config.api_keys:
             raise ValueError(f"Provider '{config.provider}' has no API key")
         self._config = config
-        self._url = config.base_url.rstrip("/") + CHAT_COMPLETIONS_PATH
+        self._api_url = config.base_url.rstrip("/")
+        self._url = self._api_url + CHAT_COMPLETIONS_PATH
         self._clock = clock
         self._owns_client = http_client is None
         self._client = httpx.Client() if http_client is None else http_client
+
+    def complete(
+        self,
+        messages: Sequence[Message],
+        *,
+        max_output_tokens: int,
+        stop: Sequence[str],
+        deadline: float,
+    ) -> LLMReply:
+        """Send one request with the first key and return the parsed reply.
+
+        Every failure raises ``LLMError`` with a generic message that names the
+        provider and, at most, the HTTP status, the ``httpx`` error type or the
+        malformed field: never the key, the request or the response body.
+        ``requests`` is 0 if the deadline was reached before the request, and 1
+        otherwise. The reply's ``model_name`` is the model the provider reports,
+        or the configured model if it reports none. A ``ValueError`` for an
+        invalid ``max_output_tokens`` is a caller error and is not wrapped.
+        """
+        provider = self._config.provider
+        try:
+            sent = self.send(
+                messages,
+                max_output_tokens=max_output_tokens,
+                stop=stop,
+                deadline=deadline,
+            )
+        except httpx.HTTPError as error:
+            raise LLMError(
+                f"Request to provider '{provider}' failed: {type(error).__name__}",
+                requests=1,
+            ) from None
+        status = sent.response.status_code
+        if not sent.response.is_success:
+            raise LLMError(
+                f"Provider '{provider}' returned HTTP status {status}", requests=1
+            )
+        try:
+            parsed = parse_chat_completion(
+                sent.response.json(), messages, max_output_tokens=max_output_tokens
+            )
+        except MalformedResponseError as error:
+            raise LLMError(
+                f"Provider '{provider}' returned a malformed response: {error}",
+                requests=1,
+            ) from None
+        except ValueError:
+            raise LLMError(
+                f"Provider '{provider}' returned a response that is not JSON",
+                requests=1,
+            ) from None
+        if parsed.usage_estimated:
+            logger.warning(
+                "Provider '%s' did not report complete token usage; "
+                "missing counts were estimated",
+                provider,
+            )
+        return LLMReply(
+            text=parsed.text,
+            input_tokens=parsed.input_tokens,
+            output_tokens=parsed.output_tokens,
+            request_time_ms=sent.request_time_ms,
+            retries=0,
+            api_url=self._api_url,
+            model_name=parsed.model or self._config.model,
+        )
 
     def send(
         self,

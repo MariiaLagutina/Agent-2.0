@@ -33,6 +33,30 @@ request separately (connecting, sending, each read), not to the whole request, s
 is not a strict limit on wall-clock time: a server that keeps sending data slowly can
 hold a request past the deadline until the response is complete.
 
+## Response usage
+
+Token counts come from the provider's reported usage. Output tokens are the reported
+completion tokens, which already include reasoning tokens, so reasoning is never
+added a second time. When the provider leaves out the usage or a count, or reports
+it as `null`, only the missing count is estimated, and a warning is logged:
+
+- input tokens: the UTF-8 bytes of each message's role and content, plus a fixed
+  overhead per message;
+- output tokens: the request's output limit, because hidden reasoning can use tokens
+  that the visible text does not show.
+
+Both are conservative budget estimates, not guaranteed upper bounds: a tokenizer can
+produce more tokens than bytes, and a provider can exceed the requested limit.
+
+A reported count must be a non-negative integer (zero included), and reported usage
+must be an object: any other value is never replaced by an estimate.
+
+A reply with `null` or empty content is a valid, empty reply. A response without a
+first choice, a message or a `content` field, or with invalid usage, is malformed and
+fails the request, like an error status or a transport error. These failures name only the provider and the
+HTTP status, error type or missing field, never the key, the request or the response
+body. Detailed error classification and retries are not implemented yet.
+
 ## API keys
 
 Keys come only from the environment or `.env`. Command-line arguments are visible in
