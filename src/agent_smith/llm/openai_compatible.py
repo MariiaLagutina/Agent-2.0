@@ -1,9 +1,10 @@
 """HTTP adapter for providers that offer the OpenAI-compatible chat format.
 
 It builds chat completion requests, sends them over a pooled HTTP client within the
-caller's deadline, and parses successful responses into text and usage. ``complete``
-implements ``LLMClient`` with a single request and the first key: detailed error
-classification, retries and key rotation belong to later tasks.
+caller's deadline, parses successful responses into text and usage, and raises
+the typed errors of ``llm.errors`` for failures. ``complete`` implements
+``LLMClient`` with a single request and the first key: retries, key rotation and
+fallback belong to the recovery policy.
 
 The API key is revealed only when the ``Authorization`` header is built. ``httpx``
 masks that header in ``repr``, and the adapter never logs headers.
@@ -33,7 +34,12 @@ import httpx
 from pydantic import SecretStr
 
 from agent_smith.config import LLMConfig
-from agent_smith.interfaces import LLMError, LLMReply, Message
+from agent_smith.interfaces import LLMReply, Message
+from agent_smith.llm.error_classification import (
+    classify_response,
+    classify_transport_error,
+)
+from agent_smith.llm.errors import LLMDeadlineError, LLMProviderError
 
 CHAT_COMPLETIONS_PATH = "/chat/completions"
 
@@ -90,13 +96,15 @@ class OpenAICompatibleAdapter:
     ) -> LLMReply:
         """Send one request with the first key and return the parsed reply.
 
-        Every failure raises ``LLMError`` with a generic message that names the
-        provider and, at most, the HTTP status, the ``httpx`` error type or the
-        malformed field: never the key, the request or the response body.
-        ``requests`` is 0 if the deadline was reached before the request, and 1
-        otherwise. The reply's ``model_name`` is the model the provider reports,
-        or the configured model if it reports none. A ``ValueError`` for an
-        invalid ``max_output_tokens`` is a caller error and is not wrapped.
+        Every failure raises a subclass of ``LLMError`` from ``llm.errors`` (see
+        ``llm.error_classification``), with a message that names the provider and,
+        at most, the HTTP status, the ``httpx`` error type or the malformed field:
+        never the key, the request or the response body. A successful status whose
+        body reports an error is an ``LLMProviderError`` too. ``requests`` is 0 if the
+        deadline was reached before the request, and 1 otherwise. The reply's
+        ``model_name`` is the model the provider reports, or the configured model
+        if it reports none. A ``ValueError`` for an invalid ``max_output_tokens``
+        is a caller error and is not wrapped.
         """
         provider = self._config.provider
         try:
@@ -107,28 +115,32 @@ class OpenAICompatibleAdapter:
                 deadline=deadline,
             )
         except httpx.HTTPError as error:
-            raise LLMError(
-                f"Request to provider '{provider}' failed: {type(error).__name__}",
-                requests=1,
-            ) from None
+            raise classify_transport_error(error, provider=provider) from None
         status = sent.response.status_code
         if not sent.response.is_success:
-            raise LLMError(
-                f"Provider '{provider}' returned HTTP status {status}", requests=1
-            )
+            raise classify_response(sent.response, provider=provider)
         try:
             parsed = parse_chat_completion(
                 sent.response.json(), messages, max_output_tokens=max_output_tokens
             )
+        except ProviderReportedError as error:
+            raise LLMProviderError(
+                f"Provider '{provider}' reported an error in a successful "
+                f"response: {error}",
+                requests=1,
+                status=status,
+            ) from None
         except MalformedResponseError as error:
-            raise LLMError(
+            raise LLMProviderError(
                 f"Provider '{provider}' returned a malformed response: {error}",
                 requests=1,
+                status=status,
             ) from None
         except ValueError:
-            raise LLMError(
+            raise LLMProviderError(
                 f"Provider '{provider}' returned a response that is not JSON",
                 requests=1,
+                status=status,
             ) from None
         if parsed.usage_estimated:
             logger.warning(
@@ -157,14 +169,14 @@ class OpenAICompatibleAdapter:
     ) -> ProviderResponse:
         """Send one request and return the response, whatever its status.
 
-        ``api_key`` defaults to the first configured key. Raises ``LLMError`` if
-        the deadline is reached before the request (no request made) or before the
-        response is complete (one request made). Transport errors and timeouts
-        from ``httpx`` are raised unchanged.
+        ``api_key`` defaults to the first configured key. Raises
+        ``LLMDeadlineError`` if the deadline is reached before the request (no
+        request made) or before the response is complete (one request made).
+        Transport errors and timeouts from ``httpx`` are raised unchanged.
         """
         remaining = deadline - self._clock()
         if remaining <= 0:
-            raise LLMError(
+            raise LLMDeadlineError(
                 f"Deadline reached before the request to provider "
                 f"'{self._config.provider}'",
                 requests=0,
@@ -182,7 +194,7 @@ class OpenAICompatibleAdapter:
         response = self._client.send(request, auth=None, follow_redirects=False)
         finished = self._clock()
         if finished >= deadline:
-            raise LLMError(
+            raise LLMDeadlineError(
                 f"Deadline reached during the request to provider "
                 f"'{self._config.provider}'",
                 requests=1,
@@ -255,6 +267,13 @@ class MalformedResponseError(ValueError):
     """
 
 
+class ProviderReportedError(Exception):
+    """A successful response reports a provider error instead of a completion.
+
+    The message says where the error was reported, never its content.
+    """
+
+
 @dataclass(frozen=True)
 class ParsedCompletion:
     """The text, usage and model of a chat completion.
@@ -281,7 +300,9 @@ def parse_chat_completion(
     limit, gives an empty text, like an empty string. Raises
     ``MalformedResponseError`` when the body has no first choice with a message,
     the message has no ``content`` field, or the content is neither a string nor
-    ``null``.
+    ``null``. Raises ``ProviderReportedError`` when the body or its first choice
+    has a non-null ``error``, or the first choice's ``finish_reason`` is
+    ``"error"``, even if a message is also present.
 
     Reported usage is preferred. A missing or ``null`` ``usage`` object, or a
     missing or ``null`` count, is estimated, each count on its own (see
@@ -293,10 +314,16 @@ def parse_chat_completion(
     """
     if not isinstance(body, dict):
         raise MalformedResponseError("Response body is not a JSON object")
+    if body.get("error") is not None:
+        raise ProviderReportedError("Response envelope reports an error")
     choices = body.get("choices")
     if not isinstance(choices, list) or not choices:
         raise MalformedResponseError("Response has no choices")
     choice = choices[0]
+    if isinstance(choice, dict) and (
+        choice.get("error") is not None or choice.get("finish_reason") == "error"
+    ):
+        raise ProviderReportedError("First choice reports an error")
     message = choice.get("message") if isinstance(choice, dict) else None
     if not isinstance(message, dict):
         raise MalformedResponseError("First choice has no message")

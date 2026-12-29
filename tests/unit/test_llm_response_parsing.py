@@ -7,6 +7,7 @@ from agent_smith.llm.openai_compatible import (
     MESSAGE_OVERHEAD_TOKENS,
     MalformedResponseError,
     ParsedCompletion,
+    ProviderReportedError,
     estimate_input_tokens,
     parse_chat_completion,
 )
@@ -201,3 +202,50 @@ def test_error_message_does_not_repeat_the_body() -> None:
         _parse(body)
 
     assert "sk-body-value" not in str(raised.value)
+
+
+PROVIDER_ERROR = {"code": 502, "message": "provider-body-detail"}
+VALID_CHOICE = {"message": {"role": "assistant", "content": "answer"}}
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        {"error": PROVIDER_ERROR},
+        {"error": PROVIDER_ERROR, "choices": [VALID_CHOICE]},
+        {"error": "provider-body-detail", "choices": [VALID_CHOICE]},
+        {"error": {}, "choices": [VALID_CHOICE]},
+    ],
+)
+def test_an_envelope_error_is_never_a_completion(body: object) -> None:
+    with pytest.raises(ProviderReportedError, match=r"^Response envelope") as raised:
+        _parse(body)
+
+    assert "provider-body-detail" not in str(raised.value)
+
+
+@pytest.mark.parametrize(
+    "choice",
+    [
+        {**VALID_CHOICE, "error": PROVIDER_ERROR},
+        {"error": PROVIDER_ERROR, "finish_reason": "error"},
+        {"message": {"content": ""}, "finish_reason": "error"},
+    ],
+)
+def test_a_first_choice_error_is_never_a_completion(choice: object) -> None:
+    with pytest.raises(ProviderReportedError, match=r"^First choice") as raised:
+        _parse({"choices": [choice]})
+
+    assert "provider-body-detail" not in str(raised.value)
+
+
+def test_null_errors_and_errors_after_the_first_choice_are_ignored() -> None:
+    body = {
+        "error": None,
+        "choices": [
+            {**VALID_CHOICE, "error": None, "finish_reason": "stop"},
+            {"error": PROVIDER_ERROR, "finish_reason": "error"},
+        ],
+    }
+
+    assert _parse(body).text == "answer"

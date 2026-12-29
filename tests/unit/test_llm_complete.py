@@ -13,6 +13,15 @@ from pydantic import SecretStr
 
 from agent_smith.config import LLMConfig
 from agent_smith.interfaces import LLMClient, LLMError, LLMReply, Message
+from agent_smith.llm.errors import (
+    ClassifiedLLMError,
+    LLMAuthenticationError,
+    LLMDeadlineError,
+    LLMProviderError,
+    LLMQuotaError,
+    LLMRateLimitError,
+    LLMTimeoutError,
+)
 from agent_smith.llm.openai_compatible import (
     OpenAICompatibleAdapter,
     estimate_input_tokens,
@@ -138,28 +147,52 @@ def test_reported_usage_logs_no_warning(caplog: pytest.LogCaptureFixture) -> Non
     assert caplog.text == ""
 
 
-@pytest.mark.parametrize("status", [400, 401, 429, 500, 503])
-def test_error_status_is_one_failed_request(status: int) -> None:
+@pytest.mark.parametrize(
+    ("status", "code", "kind"),
+    [
+        (401, None, LLMAuthenticationError),
+        (429, None, LLMRateLimitError),
+        (429, "insufficient_quota", LLMQuotaError),
+        (503, None, LLMProviderError),
+    ],
+)
+def test_error_status_raises_its_typed_error(
+    status: int, code: str | None, kind: type[ClassifiedLLMError]
+) -> None:
     def handler(request: httpx.Request) -> httpx.Response:
+        detail = {"message": f"provider-body-detail {KEY}", "code": code}
         return httpx.Response(
-            status, json={"error": {"message": f"provider-body-detail {KEY}"}}
+            status, headers={"Retry-After": "7"}, json={"error": detail}
         )
 
-    with pytest.raises(LLMError, match=f"HTTP status {status}") as raised:
+    with pytest.raises(kind) as raised:
         _complete(handler)
 
     assert raised.value.requests == 1
-    assert str(raised.value) == f"Provider 'test' returned HTTP status {status}"
+    assert raised.value.status == status
+    assert str(raised.value).startswith(f"Provider 'test' returned HTTP {status}: ")
+    assert "insufficient_quota" not in str(raised.value)
+    assert not any(secret in str(raised.value) for secret in SECRETS)
 
 
-def test_transport_error_is_one_failed_request() -> None:
+def test_retry_hint_reaches_the_caller() -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(429, headers={"Retry-After": "7"})
+
+    with pytest.raises(LLMRateLimitError) as raised:
+        _complete(handler)
+
+    assert raised.value.retry_after == 7.0
+
+
+def test_transport_timeout_is_a_typed_sanitized_error() -> None:
     def handler(request: httpx.Request) -> httpx.Response:
         raise httpx.ConnectTimeout(f"provider-body-detail {KEY}", request=request)
 
-    with pytest.raises(LLMError, match="failed: ConnectTimeout") as raised:
+    with pytest.raises(LLMTimeoutError, match="timed out: ConnectTimeout") as raised:
         _complete(handler)
 
-    assert raised.value.requests == 1
+    assert (raised.value.requests, raised.value.status) == (1, None)
     _assert_sanitized(raised.value)
 
 
@@ -185,11 +218,45 @@ def test_transport_error_is_one_failed_request() -> None:
         ),
     ],
 )
-def test_unusable_body_is_one_failed_request(body: bytes, reason: str) -> None:
-    with pytest.raises(LLMError, match=reason) as raised:
+def test_unusable_body_is_a_provider_error(body: bytes, reason: str) -> None:
+    with pytest.raises(LLMProviderError, match=reason) as raised:
         _complete(lambda request: httpx.Response(200, content=body))
 
-    assert raised.value.requests == 1
+    assert (raised.value.requests, raised.value.status) == (1, 200)
+    _assert_sanitized(raised.value)
+
+
+@pytest.mark.parametrize(
+    ("body", "where"),
+    [
+        (
+            {
+                "error": {
+                    "code": "insufficient_quota",
+                    "message": "provider-body-detail",
+                }
+            },
+            "Response envelope",
+        ),
+        (
+            {"choices": [{"message": {"content": "answer"}, "finish_reason": "error"}]},
+            "First choice",
+        ),
+    ],
+)
+def test_success_status_with_a_reported_error_is_a_provider_error(
+    body: object, where: str
+) -> None:
+    def handler(request: httpx.Request) -> httpx.Response:
+        return httpx.Response(200, json=body, headers={"Retry-After": "7"})
+
+    with pytest.raises(LLMProviderError, match="reported an error") as raised:
+        _complete(handler)
+
+    assert where in str(raised.value)
+    assert "insufficient_quota" not in str(raised.value)
+    assert (raised.value.requests, raised.value.status) == (1, 200)
+    assert raised.value.retry_after is None
     _assert_sanitized(raised.value)
 
 
@@ -197,7 +264,7 @@ def test_deadline_errors_keep_their_request_counts() -> None:
     def unused(request: httpx.Request) -> httpx.Response:
         raise AssertionError("no request may be sent")
 
-    with pytest.raises(LLMError, match="before the request") as before:
+    with pytest.raises(LLMDeadlineError, match="before the request") as before:
         _complete(unused, deadline_in=0.0)
 
     clock = FakeClock()
@@ -206,7 +273,7 @@ def test_deadline_errors_keep_their_request_counts() -> None:
         clock.now += 10.0
         return _reply()(request)
 
-    with pytest.raises(LLMError, match="during the request") as during:
+    with pytest.raises(LLMDeadlineError, match="during the request") as during:
         _complete(slow, clock, deadline_in=5.0)
 
     assert (before.value.requests, during.value.requests) == (0, 1)
