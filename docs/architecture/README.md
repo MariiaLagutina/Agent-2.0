@@ -130,9 +130,10 @@ created -> ready -> executing -> ready ... -> closed
                        |  infrastructure failure: close, restore the last checkpoint
 ```
 
-- **Start.** Run the container without network, capabilities or host environment
-  variables, with memory and process limits and a non-root user. Send the worker its
-  configuration and the list of tools.
+- **Start.** Create a unique container for each attempt, with networking disabled, all
+  Linux capabilities dropped, privilege escalation disabled, and an explicit
+  non-root user, memory limit and process limit. Do not pass environment variables or
+  mount host paths or sockets into it. Send the worker its configuration and tool list.
 - **Execute.** The host measures the time limit, so generated code cannot switch it off.
   The clock pauses during tool calls, which have their own timeouts.
 - **Restart the worker.** Kill and start the same container. Scratch files must be on
